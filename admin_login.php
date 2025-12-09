@@ -2,11 +2,24 @@
 require_once('config.php');
 session_start();
 
-// CORS headers
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type');
-header('Access-Control-Allow-Credentials: true');
+// CORS headers - Set before any output
+// Only set CORS headers if this is a cross-origin request
+$requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? null;
+$serverOrigin = ($_SERVER['HTTPS'] ?? 'off') === 'on' ? 'https' : 'http';
+$serverOrigin .= '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+
+if ($requestOrigin && $requestOrigin !== $serverOrigin) {
+    // Cross-origin request - set CORS headers
+    header('Access-Control-Allow-Origin: ' . $requestOrigin);
+    header('Access-Control-Allow-Credentials: true');
+    header('Access-Control-Allow-Methods: POST, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type, Accept, Authorization, X-Requested-With');
+    header('Access-Control-Max-Age: 86400');
+} else {
+    // Same-origin request - minimal CORS headers
+    header('Access-Control-Allow-Origin: *');
+    header('Access-Control-Allow-Methods: POST, OPTIONS');
+}
 header('Content-Type: application/json');
 
 // Handle preflight OPTIONS request
@@ -15,9 +28,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+// Verify request method is POST
+$requestMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+if ($requestMethod !== 'POST') {
     http_response_code(405);
-    echo json_encode(['ok' => false, 'error' => 'Method not allowed. Use POST.']);
+    echo json_encode([
+        'ok' => false, 
+        'error' => 'Method not allowed. Use POST.',
+        'received_method' => $requestMethod,
+        'debug' => 'Expected POST but received ' . $requestMethod
+    ]);
     exit;
 }
 

@@ -425,6 +425,7 @@ async function requestJSON(url, options = {}) {
 
   // Set default options with credentials
   const defaultOptions = {
+    method: 'GET', // Default method
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
@@ -432,7 +433,7 @@ async function requestJSON(url, options = {}) {
     }
   };
   
-  // Merge with provided options
+  // Merge with provided options - options.method will override default if provided
   const finalOptions = {
     ...defaultOptions,
     ...options,
@@ -441,6 +442,11 @@ async function requestJSON(url, options = {}) {
       ...(options.headers || {})
     }
   };
+  
+  // Ensure method is explicitly set (options.method takes precedence)
+  if (options.method) {
+    finalOptions.method = options.method;
+  }
 
   let res;
   try {
@@ -457,12 +463,24 @@ async function requestJSON(url, options = {}) {
     throw err;
   }
 
+  const text = await res.text();
+  
   // Handle 405 Method Not Allowed specifically
   if (res.status === 405) {
-    throw new Error('Method not allowed (405). The server rejected the request method. Please check the API endpoint.');
+    let errorMsg = 'Method not allowed (405). The server rejected the request method.';
+    try {
+      const errorData = JSON.parse(text);
+      if (errorData.debug) {
+        errorMsg += ' ' + errorData.debug;
+      }
+      if (errorData.received_method) {
+        errorMsg += ` Received: ${errorData.received_method}, Expected: POST`;
+      }
+    } catch (e) {
+      // Not JSON, use default message
+    }
+    throw new Error(errorMsg);
   }
-
-  const text = await res.text();
   let data = {};
   if (text) {
     try {
@@ -801,12 +819,18 @@ document.getElementById('adminLoginForm').addEventListener('submit', async e => 
   }
   
   try {
-    const data = await requestJSON('admin_login.php', {
+    // Ensure we're using POST method explicitly
+    const loginOptions = {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
       body: JSON.stringify(payload),
       credentials: 'include'
-    });
+    };
+    
+    const data = await requestJSON('admin_login.php', loginOptions);
     
     if (data.ok) {
       adminLoggedIn = true;
